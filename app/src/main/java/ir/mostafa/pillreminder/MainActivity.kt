@@ -151,7 +151,7 @@ class MainActivity : Activity() {
             }
         }
         val content = TextView(this).apply {
-            text = lines.joinToString("\\n"); textSize = 14f; setTextColor(ink)
+            text = lines.joinToString("\n"); textSize = 14f; setTextColor(ink)
             setPadding(dp(18), dp(12), dp(18), dp(12))
         }
         AlertDialog.Builder(this).setTitle("تاریخچه مصرف دارو")
