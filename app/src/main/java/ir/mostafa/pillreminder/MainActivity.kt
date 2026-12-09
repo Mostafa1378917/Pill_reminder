@@ -133,8 +133,20 @@ class MainActivity : Activity() {
             .setView(panel).setNegativeButton("بستن", null).setPositiveButton("محاسبه", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val w = weight.text.toString().replace(',', '.').toDoubleOrNull()
-                val hCm = height.text.toString().replace(',', '.').toDoubleOrNull()
+                fun parseLocalizedNumber(raw: String): Double? {
+                    val normalized = raw.map { ch ->
+                        when (ch) {
+                            '۰' -> '0'; '۱' -> '1'; '۲' -> '2'; '۳' -> '3'; '۴' -> '4'
+                            '۵' -> '5'; '۶' -> '6'; '۷' -> '7'; '۸' -> '8'; '۹' -> '9'
+                            '٠' -> '0'; '١' -> '1'; '٢' -> '2'; '٣' -> '3'; '٤' -> '4'
+                            '٥' -> '5'; '٦' -> '6'; '٧' -> '7'; '٨' -> '8'; '٩' -> '9'
+                            else -> ch
+                        }
+                    }.joinToString("").replace(',', '.')
+                    return normalized.toDoubleOrNull()
+                }
+                val w = parseLocalizedNumber(weight.text.toString())
+                val hCm = parseLocalizedNumber(height.text.toString())
                 if (w == null || w <= 0.0 || w > 500.0) { weight.error = "وزن معتبر به کیلوگرم وارد کن"; return@setOnClickListener }
                 if (hCm == null || hCm < 50.0 || hCm > 250.0) { height.error = "قد معتبر به سانتی‌متر وارد کن"; return@setOnClickListener }
                 val bmi = w / ((hCm / 100.0) * (hCm / 100.0))
