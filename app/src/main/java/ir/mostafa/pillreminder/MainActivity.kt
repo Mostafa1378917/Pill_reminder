@@ -23,13 +23,14 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-data class Pill(val id: Int, val name: String, val intervalHours: Int, val nextAt: Long)
+data class Pill(val id: Int, val name: String, val intervalHours: Int, val nextAt: Long, val stockCount: Int = -1)
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("pill_data", MODE_PRIVATE) }
     private lateinit var list: LinearLayout
     private lateinit var nameInput: EditText
     private lateinit var intervalInput: EditText
+    private lateinit var stockInput: EditText
     private lateinit var soundButton: Button
     private var selectedSoundUri: String? = null
     private val green = Color.rgb(27, 128, 83)
@@ -94,6 +95,13 @@ class MainActivity : Activity() {
             setSingleLine(true); setPadding(dp(10), dp(7), dp(10), dp(7))
         }
         form.addView(intervalInput, LinearLayout.LayoutParams(-1, dp(52)))
+        form.addView(label("تعداد قرص موجود (اختیاری)", 14f).apply { setPadding(0, dp(8), 0, 0) })
+        stockInput = EditText(this).apply {
+            hint = "مثلاً ۳۰؛ خالی = بدون پیگیری موجودی"; textSize = 14f
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER; setSingleLine(true)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+        }
+        form.addView(stockInput, LinearLayout.LayoutParams(-1, dp(48)))
         form.addView(TextView(this).apply {
             text = "اولین یادآوری، به‌اندازه همین فاصله از زمان ثبت محاسبه می‌شود."
             textSize = 12f; setTextColor(Color.GRAY); gravity = Gravity.RIGHT
@@ -103,6 +111,8 @@ class MainActivity : Activity() {
         soundButton = styledButton(selectedSoundLabel()) { chooseSound() }
         root.addView(soundButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         root.addView(styledButton("ابزار سلامت  •  محاسبه BMI") { showBmiCalculator() },
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        root.addView(styledButton("تاریخچه مصرف دارو") { showHistory() },
             LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         root.addView(label("داروهای من", 19f, darkGreen, true).apply { setPadding(0, dp(5), 0, dp(8)) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -191,6 +201,7 @@ class MainActivity : Activity() {
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val interval = o.optInt("intervalHours", 24).coerceIn(1, 168)
+            val stock = o.optInt("stockCount", -1)
             val legacyHour = o.optInt("hour", 9)
             val legacyMinute = o.optInt("minute", 0)
             val next = o.optLong("nextAt", 0L).takeIf { it > 0L } ?: run {
@@ -201,14 +212,14 @@ class MainActivity : Activity() {
                 }
                 cal.timeInMillis
             }
-            out.add(Pill(o.optInt("id"), o.optString("name"), interval, next))
+            out.add(Pill(o.optInt("id"), o.optString("name"), interval, next, stock))
         }
         return out
     }
 
     private fun save(items: List<Pill>) {
         val arr = JSONArray()
-        items.forEach { p -> arr.put(JSONObject().put("id", p.id).put("name", p.name).put("intervalHours", p.intervalHours).put("nextAt", p.nextAt)) }
+        items.forEach { p -> arr.put(JSONObject().put("id", p.id).put("name", p.name).put("intervalHours", p.intervalHours).put("nextAt", p.nextAt).put("stockCount", p.stockCount)) }
         prefs.edit().putString("items", arr.toString()).apply()
     }
 
@@ -217,11 +228,14 @@ class MainActivity : Activity() {
         val interval = intervalInput.text.toString().toIntOrNull()
         if (name.isEmpty()) { nameInput.error = "نام دارو را وارد کنید"; return }
         if (interval == null || interval !in 1..168) { intervalInput.error = "فاصله را بین ۱ تا ۱۶۸ ساعت وارد کنید"; return }
+        val stockText = stockInput.text.toString().trim()
+        val stock = if (stockText.isEmpty()) -1 else stockText.toIntOrNull()
+        if (stock == null || stock < 0) { stockInput.error = "تعداد معتبر وارد کنید یا خالی بگذارید"; return }
         val items = allPills()
         val id = (items.maxOfOrNull { it.id } ?: 0) + 1
-        val pill = Pill(id, name, interval, System.currentTimeMillis() + TimeUnit.HOURS.toMillis(interval.toLong()))
+        val pill = Pill(id, name, interval, System.currentTimeMillis() + TimeUnit.HOURS.toMillis(interval.toLong()), stock)
         items.add(pill); save(items); schedule(pill)
-        nameInput.text.clear(); intervalInput.text.clear(); renderList()
+        nameInput.text.clear(); intervalInput.text.clear(); stockInput.text.clear(); renderList()
         Toast.makeText(this, "یادآور ثبت شد", Toast.LENGTH_SHORT).show()
     }
 
@@ -235,7 +249,12 @@ class MainActivity : Activity() {
             }
             card.addView(label(p.name, 17f, darkGreen, true))
             val date = SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(p.nextAt))
-            card.addView(label("هر " + p.intervalHours + " ساعت  •  نوبت بعدی: " + date, 12f, Color.DKGRAY).apply { setPadding(0, dp(4), 0, dp(6)) })
+            card.addView(label("هر " + p.intervalHours + " ساعت  •  نوبت بعدی: " + date, 12f, Color.DKGRAY).apply { setPadding(0, dp(4), 0, dp(3)) })
+            if (p.stockCount >= 0) {
+                val warning = if (p.stockCount == 0) " • موجودی تمام شده" else if (p.stockCount <= 5) " • موجودی رو به اتمام" else ""
+                val color = if (p.stockCount <= 5) Color.rgb(190, 65, 45) else darkGreen
+                card.addView(label("موجودی: " + p.stockCount + " عدد" + warning, 12f, color, true).apply { setPadding(0, 0, 0, dp(6)) })
+            }
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.LEFT }
             actions.addView(styledButton("ویرایش") { editPill(p) })
             actions.addView(styledButton("حذف") { cancel(p.id); save(allPills().filterNot { it.id == p.id }); renderList() })
@@ -258,7 +277,7 @@ class MainActivity : Activity() {
                 if (newName.isEmpty()) { name.error = "نام دارو را وارد کنید"; return@setOnClickListener }
                 if (newInterval == null || newInterval !in 1..168) { interval.error = "عدد بین ۱ تا ۱۶۸"; return@setOnClickListener }
                 cancel(p.id)
-                val updated = allPills().map { if (it.id == p.id) Pill(p.id, newName, newInterval, System.currentTimeMillis() + TimeUnit.HOURS.toMillis(newInterval.toLong())) else it }
+                val updated = allPills().map { if (it.id == p.id) Pill(p.id, newName, newInterval, System.currentTimeMillis() + TimeUnit.HOURS.toMillis(newInterval.toLong()), p.stockCount) else it }
                 save(updated); updated.firstOrNull { it.id == p.id }?.let { schedule(it) }
                 renderList(); dialog.dismiss()
             }
