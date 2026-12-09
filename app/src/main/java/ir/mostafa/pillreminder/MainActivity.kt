@@ -23,14 +23,13 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-data class Pill(val id: Int, val name: String, val intervalHours: Int, val nextAt: Long, val stockCount: Int = -1)
+data class Pill(val id: Int, val name: String, val intervalHours: Int, val nextAt: Long)
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("pill_data", MODE_PRIVATE) }
     private lateinit var list: LinearLayout
     private lateinit var nameInput: EditText
     private lateinit var intervalInput: EditText
-    private lateinit var stockInput: EditText
     private lateinit var soundButton: Button
     private var selectedSoundUri: String? = null
     private val green = Color.rgb(27, 128, 83)
@@ -64,66 +63,43 @@ class MainActivity : Activity() {
         }
 
     private fun showUi() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(18), dp(18), dp(18), dp(14)); setBackgroundColor(Color.rgb(246, 250, 247))
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(18))
-            setBackgroundColor(darkGreen)
-        }
-        header.addView(label("یادآور دارو", 25f, Color.WHITE, true))
-        header.addView(TextView(this).apply {
-            text = "برنامه‌ریزی ساده و منظم مصرف دارو"; textSize = 13f
-            setTextColor(Color.rgb(222, 243, 230)); gravity = Gravity.RIGHT; setPadding(0, dp(5), 0, 0)
-        })
-        root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
-
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12))
-            setBackgroundColor(Color.WHITE)
-        }
-        form.addView(label("افزودن داروی جدید", 18f, darkGreen, true))
-        form.addView(label("نام دارو", 14f).apply { setPadding(0, dp(10), 0, 0) })
-        nameInput = EditText(this).apply {
-            hint = "مثلاً: ویتامین D"; textSize = 16f; setSingleLine(true); setPadding(dp(10), dp(7), dp(10), dp(7))
-        }
-        form.addView(nameInput, LinearLayout.LayoutParams(-1, dp(52)))
-        form.addView(label("هر چند ساعت یک‌بار مصرف شود؟", 14f).apply { setPadding(0, dp(8), 0, 0) })
-        intervalInput = EditText(this).apply {
-            hint = "مثلاً ۸"; textSize = 16f; inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            setSingleLine(true); setPadding(dp(10), dp(7), dp(10), dp(7))
-        }
-        form.addView(intervalInput, LinearLayout.LayoutParams(-1, dp(52)))
-        form.addView(label("تعداد قرص موجود (اختیاری)", 14f).apply { setPadding(0, dp(8), 0, 0) })
-        stockInput = EditText(this).apply {
-            hint = "مثلاً ۳۰؛ خالی = بدون پیگیری موجودی"; textSize = 14f
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER; setSingleLine(true)
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-        }
-        form.addView(stockInput, LinearLayout.LayoutParams(-1, dp(48)))
-        form.addView(TextView(this).apply {
-            text = "اولین یادآوری، به‌اندازه همین فاصله از زمان ثبت محاسبه می‌شود."
-            textSize = 12f; setTextColor(Color.GRAY); gravity = Gravity.RIGHT
-        })
-        form.addView(styledButton("＋ افزودن یادآور", true) { addPill() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        root.addView(form, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-        soundButton = styledButton(selectedSoundLabel()) { chooseSound() }
-        root.addView(soundButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        val headerActions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        headerActions.addView(styledButton("☰ ابزارها") { showToolsMenu() },
-            LinearLayout.LayoutParams(-1, -2))
-        root.addView(headerActions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-        root.addView(label("داروهای من", 19f, darkGreen, true).apply { setPadding(0, dp(5), 0, dp(8)) })
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
-        renderList()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL; setPadding(dp(14), dp(12), dp(14), dp(8)); setBackgroundColor(Color.rgb(245,248,247)) }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16),dp(12),dp(16),dp(12)); background = rounded(darkGreen,18) }
+        val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        titleBlock.addView(label("یادآور دارو",22f,Color.WHITE,true))
+        titleBlock.addView(TextView(this).apply { text="برنامه مصرف داروهایت را مدیریت کن"; textSize=12f; setTextColor(Color.rgb(215,239,225)); gravity=Gravity.RIGHT })
+        header.addView(titleBlock,LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(TextView(this).apply { text="✚"; textSize=28f; setTextColor(Color.WHITE); gravity=Gravity.CENTER; background=rounded(Color.rgb(37,145,98),14); setPadding(dp(10),dp(4),dp(10),dp(4)) })
+        root.addView(header,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(10) })
+        val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
+        actions.addView(styledButton("＋ افزودن دارو",true){showAddPillDialog()},LinearLayout.LayoutParams(0,dp(46),1.25f).apply{marginEnd=dp(6)})
+        actions.addView(styledButton("☷ ابزارها"){showToolsMenu()},LinearLayout.LayoutParams(0,dp(46),0.9f).apply{marginEnd=dp(6)})
+        actions.addView(styledButton("♫"){chooseSound()},LinearLayout.LayoutParams(0,dp(46),0.45f))
+        root.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+        root.addView(label("برنامه زمان‌بندی",18f,darkGreen,true).apply{setPadding(dp(2),dp(2),dp(2),dp(8))})
+        list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        root.addView(ScrollView(this).apply{isFillViewport=true;addView(list)},LinearLayout.LayoutParams(-1,0,1f))
+        setContentView(root);renderList()
     }
 
+    private fun showAddPillDialog() {
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL;setPadding(dp(8),dp(4),dp(8),dp(4))}
+        nameInput=EditText(this).apply{hint="نام دارو";textSize=16f;setSingleLine(true)}
+        intervalInput=EditText(this).apply{hint="فاصله مصرف به ساعت؛ مثلاً ۸";textSize=16f;inputType=android.text.InputType.TYPE_CLASS_NUMBER;setSingleLine(true)}
+        panel.addView(label("نام دارو",14f,darkGreen,true));panel.addView(nameInput)
+        panel.addView(label("هر چند ساعت یک‌بار؟",14f,darkGreen,true).apply{setPadding(0,dp(10),0,0)});panel.addView(intervalInput)
+        panel.addView(label("اولین یادآوری پس از ثبت دارو، به‌اندازه همین فاصله تنظیم می‌شود.",12f,Color.GRAY).apply{setPadding(0,dp(8),0,0)})
+        val dialog=AlertDialog.Builder(this).setTitle("افزودن داروی جدید").setView(panel).setNegativeButton("انصراف",null).setPositiveButton("ثبت دارو",null).create()
+        dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            val name=nameInput.text.toString().trim();val interval=intervalInput.text.toString().toIntOrNull()
+            if(name.isEmpty()){nameInput.error="نام دارو را وارد کنید";return@setOnClickListener}
+            if(interval==null||interval !in 1..168){intervalInput.error="فاصله را بین ۱ تا ۱۶۸ ساعت وارد کنید";return@setOnClickListener}
+            val items=allPills();val id=(items.maxOfOrNull{it.id}?:0)+1
+            val pill=Pill(id,name,interval,System.currentTimeMillis()+TimeUnit.HOURS.toMillis(interval.toLong()))
+            items.add(pill);save(items);schedule(pill);renderList();Toast.makeText(this,"یادآور ثبت شد",Toast.LENGTH_SHORT).show();dialog.dismiss()
+        }}
+        dialog.show()
+    }
 
     private fun showToolsMenu() {
         val options = arrayOf("تاریخچه مصرف دارو", "محاسبه BMI")
@@ -240,7 +216,6 @@ class MainActivity : Activity() {
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val interval = o.optInt("intervalHours", 24).coerceIn(1, 168)
-            val stock = o.optInt("stockCount", -1)
             val legacyHour = o.optInt("hour", 9)
             val legacyMinute = o.optInt("minute", 0)
             val next = o.optLong("nextAt", 0L).takeIf { it > 0L } ?: run {
@@ -251,79 +226,51 @@ class MainActivity : Activity() {
                 }
                 cal.timeInMillis
             }
-            out.add(Pill(o.optInt("id"), o.optString("name"), interval, next, stock))
+            out.add(Pill(o.optInt("id"), o.optString("name"), interval, next))
         }
         return out
     }
 
     private fun save(items: List<Pill>) {
         val arr = JSONArray()
-        items.forEach { p -> arr.put(JSONObject().put("id", p.id).put("name", p.name).put("intervalHours", p.intervalHours).put("nextAt", p.nextAt).put("stockCount", p.stockCount)) }
+        items.forEach { p -> arr.put(JSONObject().put("id", p.id).put("name", p.name).put("intervalHours", p.intervalHours).put("nextAt", p.nextAt)) }
         prefs.edit().putString("items", arr.toString()).apply()
-    }
-
-    private fun addPill() {
-        val name = nameInput.text.toString().trim()
-        val interval = intervalInput.text.toString().toIntOrNull()
-        if (name.isEmpty()) { nameInput.error = "نام دارو را وارد کنید"; return }
-        if (interval == null || interval !in 1..168) { intervalInput.error = "فاصله را بین ۱ تا ۱۶۸ ساعت وارد کنید"; return }
-        val stockText = stockInput.text.toString().trim()
-        val stock = if (stockText.isEmpty()) -1 else stockText.toIntOrNull()
-        if (stock == null || stock < 0) { stockInput.error = "تعداد معتبر وارد کنید یا خالی بگذارید"; return }
-        val items = allPills()
-        val id = (items.maxOfOrNull { it.id } ?: 0) + 1
-        val pill = Pill(id, name, interval, System.currentTimeMillis() + TimeUnit.HOURS.toMillis(interval.toLong()), stock)
-        items.add(pill); save(items); schedule(pill)
-        nameInput.text.clear(); intervalInput.text.clear(); stockInput.text.clear(); renderList()
-        Toast.makeText(this, "یادآور ثبت شد", Toast.LENGTH_SHORT).show()
     }
 
     private fun renderList() {
         list.removeAllViews()
-        val items = allPills()
-        if (items.isEmpty()) list.addView(label("هنوز دارویی ثبت نکرده‌ای.", 14f, Color.GRAY).apply { setPadding(dp(10), dp(20), dp(10), dp(20)) })
-        items.forEach { p ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)); setBackgroundColor(Color.WHITE)
-            }
-            card.addView(label(p.name, 17f, darkGreen, true))
-            val date = SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(p.nextAt))
-            card.addView(label("هر " + p.intervalHours + " ساعت  •  نوبت بعدی: " + date, 12f, Color.DKGRAY).apply { setPadding(0, dp(4), 0, dp(3)) })
-            if (p.stockCount >= 0) {
-                val warning = if (p.stockCount == 0) " • موجودی تمام شده" else if (p.stockCount <= 5) " • موجودی رو به اتمام" else ""
-                val color = if (p.stockCount <= 5) Color.rgb(190, 65, 45) else darkGreen
-                card.addView(label("موجودی: " + p.stockCount + " عدد" + warning, 12f, color, true).apply { setPadding(0, 0, 0, dp(6)) })
-            }
-            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.LEFT }
-            actions.addView(styledButton("ویرایش") { editPill(p) })
-            actions.addView(styledButton("موجودی") { editStock(p) })
-            actions.addView(styledButton("حذف") { cancel(p.id); save(allPills().filterNot { it.id == p.id }); renderList() })
-            card.addView(actions)
-            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+        val items=allPills().sortedBy{it.nextAt}
+        if(items.isEmpty()){
+            val empty=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(20),dp(34),dp(20),dp(34));background=rounded(Color.WHITE,18)}
+            empty.addView(TextView(this).apply{text="💊";textSize=34f;gravity=Gravity.CENTER})
+            empty.addView(label("هنوز دارویی ثبت نکرده‌ای",16f,darkGreen,true).apply{gravity=Gravity.CENTER;setPadding(0,dp(8),0,dp(4))})
+            empty.addView(label("برای شروع، روی «افزودن دارو» بزن.",13f,Color.GRAY).apply{gravity=Gravity.CENTER})
+            list.addView(empty)
+        }
+        items.forEach{p->
+            val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(14),dp(12),dp(14),dp(10));background=rounded(Color.WHITE,16);elevation=dp(2).toFloat()}
+            val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+            top.addView(TextView(this).apply{text="💊";textSize=21f;gravity=Gravity.CENTER;background=rounded(paleGreen,12);setPadding(dp(8),dp(6),dp(8),dp(6))})
+            top.addView(label(p.name,17f,darkGreen,true).apply{setPadding(dp(10),0,0,0)},LinearLayout.LayoutParams(0,-2,1f))
+            top.addView(label("هر "+p.intervalHours+" ساعت",12f,green,true));card.addView(top)
+            val date=SimpleDateFormat("EEEE  •  yyyy/MM/dd",Locale("fa")).format(Date(p.nextAt))
+            val time=SimpleDateFormat("HH:mm",Locale.getDefault()).format(Date(p.nextAt))
+            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(10),dp(9),dp(10),dp(9));background=rounded(Color.rgb(241,248,244),11)}
+            row.addView(label("⏰  نوبت بعدی",12f,Color.DKGRAY))
+            row.addView(label(time,17f,darkGreen,true).apply{gravity=Gravity.CENTER},LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(label(date,11f,Color.DKGRAY))
+            card.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
+            val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.LEFT}
+            actions.addView(styledButton("ویرایش"){editPill(p)})
+            actions.addView(styledButton("حذف"){
+                AlertDialog.Builder(this@MainActivity).setTitle("حذف یادآور").setMessage("یادآور "+p.name+" حذف شود؟").setNegativeButton("انصراف",null).setPositiveButton("حذف"){_,_->cancel(p.id);save(allPills().filterNot{it.id==p.id});renderList()}.show()
+            })
+            card.addView(actions);list.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
         }
     }
 
-    private fun editStock(p: Pill) {
-        val input = EditText(this).apply {
-            hint = "تعداد فعلی قرص"; inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            setText(if (p.stockCount >= 0) p.stockCount.toString() else "")
-        }
-        AlertDialog.Builder(this).setTitle("موجودی " + p.name).setView(input)
-            .setNegativeButton("انصراف", null)
-            .setPositiveButton("ذخیره", null).create().also { dialog ->
-                dialog.setOnShowListener {
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val count = input.text.toString().trim().toIntOrNull()
-                        if (count == null || count < 0) { input.error = "عدد معتبر وارد کنید"; return@setOnClickListener }
-                        val updated = allPills().map {
-                            if (it.id == p.id) it.copy(stockCount = count) else it
-                        }
-                        save(updated); renderList(); dialog.dismiss()
-                    }
-                }
-                dialog.show()
-            }
-    }
+    private fun rounded(color:Int,radiusDp:Int):android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply{setColor(color);cornerRadius=dp(radiusDp).toFloat()}
 
     private fun editPill(p: Pill) {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4)) }
@@ -339,7 +286,7 @@ class MainActivity : Activity() {
                 if (newName.isEmpty()) { name.error = "نام دارو را وارد کنید"; return@setOnClickListener }
                 if (newInterval == null || newInterval !in 1..168) { interval.error = "عدد بین ۱ تا ۱۶۸"; return@setOnClickListener }
                 cancel(p.id)
-                val updated = allPills().map { if (it.id == p.id) Pill(p.id, newName, newInterval, System.currentTimeMillis() + TimeUnit.HOURS.toMillis(newInterval.toLong()), p.stockCount) else it }
+                val updated = allPills().map { if (it.id == p.id) Pill(p.id, newName, newInterval, System.currentTimeMillis() + TimeUnit.HOURS.toMillis(newInterval.toLong())) else it }
                 save(updated); updated.firstOrNull { it.id == p.id }?.let { schedule(it) }
                 renderList(); dialog.dismiss()
             }
@@ -392,26 +339,10 @@ class ReminderReceiver : BroadcastReceiver() {
             history.put(JSONObject().put("id", id).put("name", name).put("at", System.currentTimeMillis()))
             while (history.length() > 200) history.remove(0)
 
-            val stock = item.optInt("stockCount", -1)
-            if (stock > 0) item.put("stockCount", stock - 1)
             val nextAt = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(interval.toLong())
             item.put("nextAt", nextAt)
             prefs.edit().putString("items", arr.toString()).putString("dose_history", history.toString()).apply()
 
-            if (stock == 1 || (stock > 1 && stock - 1 <= 5)) {
-                if (Build.VERSION.SDK_INT >= 26) {
-                    notificationManager.createNotificationChannel(NotificationChannel(
-                        "pill_stock_alerts", "هشدار موجودی دارو", NotificationManager.IMPORTANCE_DEFAULT))
-                }
-                val stockBuilder = if (Build.VERSION.SDK_INT >= 26)
-                    Notification.Builder(context, "pill_stock_alerts") else Notification.Builder(context).setPriority(Notification.PRIORITY_DEFAULT)
-                val message = if (stock == 1) "موجودی " + name + " تمام شد."
-                    else "فقط " + (stock - 1) + " عدد از " + name + " باقی مانده است."
-                stockBuilder.setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle(if (stock == 1) "موجودی دارو تمام شد" else "موجودی دارو کم است")
-                    .setContentText(message).setAutoCancel(true)
-                notificationManager.notify(60000 + id, stockBuilder.build())
-            }
             scheduleNext(context, id, name, nextAt)
             return
         }
