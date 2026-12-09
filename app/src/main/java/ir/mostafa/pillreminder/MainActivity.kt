@@ -350,10 +350,33 @@ class ReminderReceiver : BroadcastReceiver() {
 
         if (intent.action == ACTION_TAKEN) {
             context.stopService(Intent(context, AlarmSoundService::class.java).setAction(AlarmSoundService.ACTION_STOP))
-            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(30000 + id)
+            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            notificationManager.cancel(30000 + id)
+
+            val history = try { JSONArray(prefs.getString("dose_history", "[]")) } catch (_: Exception) { JSONArray() }
+            history.put(JSONObject().put("id", id).put("name", name).put("at", System.currentTimeMillis()))
+            while (history.length() > 200) history.remove(0)
+
+            val stock = item.optInt("stockCount", -1)
+            if (stock > 0) item.put("stockCount", stock - 1)
             val nextAt = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(interval.toLong())
             item.put("nextAt", nextAt)
-            prefs.edit().putString("items", arr.toString()).apply()
+            prefs.edit().putString("items", arr.toString()).putString("dose_history", history.toString()).apply()
+
+            if (stock == 1 || (stock > 1 && stock - 1 <= 5)) {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    notificationManager.createNotificationChannel(NotificationChannel(
+                        "pill_stock_alerts", "هشدار موجودی دارو", NotificationManager.IMPORTANCE_DEFAULT))
+                }
+                val stockBuilder = if (Build.VERSION.SDK_INT >= 26)
+                    Notification.Builder(context, "pill_stock_alerts") else Notification.Builder(context).setPriority(Notification.PRIORITY_DEFAULT)
+                val message = if (stock == 1) "موجودی " + name + " تمام شد."
+                    else "فقط " + (stock - 1) + " عدد از " + name + " باقی مانده است."
+                stockBuilder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle(if (stock == 1) "موجودی دارو تمام شد" else "موجودی دارو کم است")
+                    .setContentText(message).setAutoCancel(true)
+                notificationManager.notify(60000 + id, stockBuilder.build())
+            }
             scheduleNext(context, id, name, nextAt)
             return
         }
