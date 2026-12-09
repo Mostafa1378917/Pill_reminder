@@ -188,6 +188,42 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra("id", 0)
         val name = intent.getStringExtra("name") ?: "دارو"
+        // Separate visible notification; alarm audio is handled by the foreground service.
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val reminderChannelId = "pill_reminder_visual_v3"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                reminderChannelId,
+                "اعلان زمان مصرف دارو",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "نمایش اعلان هنگام رسیدن زمان مصرف دارو"
+                enableVibration(true)
+                setSound(null, null)
+            }
+            notificationManager.createNotificationChannel(channel)
+        }
+        val openApp = PendingIntent.getActivity(
+            context, 30000 + id,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val reminderBuilder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(context, reminderChannelId)
+        } else {
+            Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH)
+                .setDefaults(Notification.DEFAULT_VIBRATE)
+        }
+        reminderBuilder
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("زمان مصرف دارو")
+            .setContentText("زمان مصرف $name است")
+            .setContentIntent(openApp)
+            .setAutoCancel(false)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+        notificationManager.notify(30000 + id, reminderBuilder.build())
+
         val serviceIntent = Intent(context, AlarmSoundService::class.java).apply {
             action = AlarmSoundService.ACTION_START
             putExtra("id", id)
