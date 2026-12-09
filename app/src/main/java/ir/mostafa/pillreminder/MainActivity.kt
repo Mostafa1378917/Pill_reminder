@@ -110,12 +110,13 @@ class MainActivity : Activity() {
         root.addView(form, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         soundButton = styledButton(selectedSoundLabel()) { chooseSound() }
         root.addView(soundButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        root.addView(styledButton("تاریخچه مصرف دارو") { showHistory() },
-            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-        root.addView(styledButton("ابزار سلامت  •  محاسبه BMI") { showBmiCalculator() },
-            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-        root.addView(styledButton("تاریخچه مصرف دارو") { showHistory() },
-            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        val headerActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headerActions.addView(styledButton("☰ ابزارها") { showToolsMenu() },
+            LinearLayout.LayoutParams(-1, -2))
+        root.addView(headerActions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         root.addView(label("داروهای من", 19f, darkGreen, true).apply { setPadding(0, dp(5), 0, dp(8)) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -123,6 +124,17 @@ class MainActivity : Activity() {
         renderList()
     }
 
+
+    private fun showToolsMenu() {
+        val options = arrayOf("تاریخچه مصرف دارو", "محاسبه BMI")
+        AlertDialog.Builder(this).setTitle("ابزارهای سلامت")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> showHistory()
+                    1 -> showBmiCalculator()
+                }
+            }.setNegativeButton("بستن", null).show()
+    }
 
     private fun showHistory() {
         val arr = try { JSONArray(prefs.getString("dose_history", "[]")) } catch (_: Exception) { JSONArray() }
