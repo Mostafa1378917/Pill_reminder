@@ -205,7 +205,6 @@ class MainActivity : Activity() {
             val picked: Uri? = data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
             selectedSoundUri = picked?.toString()
             prefs.edit().putString("alarm_sound_uri", selectedSoundUri).apply()
-            soundButton.text = selectedSoundLabel()
             Toast.makeText(this, "صدای هشدار ذخیره شد", Toast.LENGTH_SHORT).show()
         }
     }
