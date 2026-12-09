@@ -284,10 +284,33 @@ class MainActivity : Activity() {
             }
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.LEFT }
             actions.addView(styledButton("ویرایش") { editPill(p) })
+            actions.addView(styledButton("موجودی") { editStock(p) })
             actions.addView(styledButton("حذف") { cancel(p.id); save(allPills().filterNot { it.id == p.id }); renderList() })
             card.addView(actions)
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
         }
+    }
+
+    private fun editStock(p: Pill) {
+        val input = EditText(this).apply {
+            hint = "تعداد فعلی قرص"; inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(if (p.stockCount >= 0) p.stockCount.toString() else "")
+        }
+        AlertDialog.Builder(this).setTitle("موجودی " + p.name).setView(input)
+            .setNegativeButton("انصراف", null)
+            .setPositiveButton("ذخیره", null).create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val count = input.text.toString().trim().toIntOrNull()
+                        if (count == null || count < 0) { input.error = "عدد معتبر وارد کنید"; return@setOnClickListener }
+                        val updated = allPills().map {
+                            if (it.id == p.id) it.copy(stockCount = count) else it
+                        }
+                        save(updated); renderList(); dialog.dismiss()
+                    }
+                }
+                dialog.show()
+            }
     }
 
     private fun editPill(p: Pill) {
