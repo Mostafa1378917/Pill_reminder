@@ -110,6 +110,8 @@ class MainActivity : Activity() {
         root.addView(form, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         soundButton = styledButton(selectedSoundLabel()) { chooseSound() }
         root.addView(soundButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        root.addView(styledButton("تاریخچه مصرف دارو") { showHistory() },
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         root.addView(styledButton("ابزار سلامت  •  محاسبه BMI") { showBmiCalculator() },
             LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         root.addView(styledButton("تاریخچه مصرف دارو") { showHistory() },
@@ -121,6 +123,31 @@ class MainActivity : Activity() {
         renderList()
     }
 
+
+    private fun showHistory() {
+        val arr = try { JSONArray(prefs.getString("dose_history", "[]")) } catch (_: Exception) { JSONArray() }
+        if (arr.length() == 0) {
+            AlertDialog.Builder(this).setTitle("تاریخچه مصرف")
+                .setMessage("هنوز مصرفی از طریق گزینه «مصرف شد» ثبت نشده است.")
+                .setPositiveButton("باشه", null).show()
+            return
+        }
+        val lines = (arr.length() - 1 downTo 0).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { o ->
+                val date = SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(o.optLong("at")))
+                "• " + o.optString("name") + " — " + date
+            }
+        }
+        val content = TextView(this).apply {
+            text = lines.joinToString("\\n"); textSize = 14f; setTextColor(ink)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+        }
+        AlertDialog.Builder(this).setTitle("تاریخچه مصرف دارو")
+            .setView(ScrollView(this).apply { addView(content) })
+            .setPositiveButton("بستن", null)
+            .setNeutralButton("پاک کردن تاریخچه") { _, _ -> prefs.edit().remove("dose_history").apply() }
+            .show()
+    }
 
     private fun showBmiCalculator() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4)) }
