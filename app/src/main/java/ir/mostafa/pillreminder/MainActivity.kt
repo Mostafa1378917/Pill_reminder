@@ -43,7 +43,7 @@ class MainActivity : Activity() {
         })
         root.addView(TextView(this).apply { text = "نام دارو"; textSize = 16f; setTextColor(0xFF263238.toInt()) })
         nameInput = EditText(this).apply {
-            hint = "مثلاً: قرص ویتامین"; textSize = 16f; singleLine = true
+            hint = "مثلاً: قرص ویتامین"; textSize = 16f; setSingleLine(true)
             setPadding(12, 8, 12, 8); setBackgroundColor(0xFFFFFFFF.toInt())
         }
         root.addView(nameInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 6; bottomMargin = 14 })
