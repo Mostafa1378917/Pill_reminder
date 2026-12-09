@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
 import android.media.AudioAttributes
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -16,85 +18,113 @@ import android.view.View
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.Calendar
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 
-data class Pill(val id: Int, val name: String, val hour: Int, val minute: Int)
+data class Pill(val id: Int, val name: String, val intervalHours: Int, val nextAt: Long)
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("pill_data", MODE_PRIVATE) }
     private lateinit var list: LinearLayout
     private lateinit var nameInput: EditText
-    private var selectedHour = 9
-    private var selectedMinute = 0
-    private var selectedSoundUri: String? = null
+    private lateinit var intervalInput: EditText
     private lateinit var soundButton: Button
+    private var selectedSoundUri: String? = null
+    private val green = Color.rgb(27, 128, 83)
+    private val darkGreen = Color.rgb(18, 91, 61)
+    private val paleGreen = Color.rgb(231, 246, 237)
+    private val ink = Color.rgb(35, 54, 45)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 22)
         selectedSoundUri = prefs.getString("alarm_sound_uri", null)
-        createChannel()
+        createChannels()
         showUi()
     }
 
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun label(text: String, size: Float = 15f, color: Int = ink, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            this.text = text; textSize = size; setTextColor(color)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.RIGHT
+        }
+
+    private fun styledButton(text: String, primary: Boolean = false, onClick: () -> Unit): Button =
+        Button(this).apply {
+            this.text = text
+            setTextColor(if (primary) Color.WHITE else darkGreen)
+            if (Build.VERSION.SDK_INT >= 21) backgroundTintList = android.content.res.ColorStateList.valueOf(if (primary) green else paleGreen)
+            setOnClickListener { onClick() }
+        }
+
     private fun showUi() {
         val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(22, 24, 22, 20)
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setBackgroundColor(0xFFF6F7FB.toInt())
+            orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(18), dp(18), dp(18), dp(14)); setBackgroundColor(Color.rgb(246, 250, 247))
         }
-        root.addView(TextView(this).apply {
-            text = "یادآور دارو"; textSize = 26f; gravity = Gravity.CENTER
-            setTextColor(0xFF17324D.toInt()); setPadding(0, 8, 0, 18)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(18))
+            setBackgroundColor(darkGreen)
+        }
+        header.addView(label("یادآور دارو", 25f, Color.WHITE, true))
+        header.addView(TextView(this).apply {
+            text = "برنامه‌ریزی ساده و منظم مصرف دارو"; textSize = 13f
+            setTextColor(Color.rgb(222, 243, 230)); gravity = Gravity.RIGHT; setPadding(0, dp(5), 0, 0)
         })
-        root.addView(TextView(this).apply { text = "نام دارو"; textSize = 16f; setTextColor(0xFF263238.toInt()) })
+        root.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
+
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12))
+            setBackgroundColor(Color.WHITE)
+        }
+        form.addView(label("افزودن داروی جدید", 18f, darkGreen, true))
+        form.addView(label("نام دارو", 14f).apply { setPadding(0, dp(10), 0, 0) })
         nameInput = EditText(this).apply {
-            hint = "مثلاً: قرص ویتامین"; textSize = 16f; setSingleLine(true)
-            setPadding(12, 8, 12, 8); setBackgroundColor(0xFFFFFFFF.toInt())
+            hint = "مثلاً: ویتامین D"; textSize = 16f; setSingleLine(true); setPadding(dp(10), dp(7), dp(10), dp(7))
         }
-        root.addView(nameInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 6; bottomMargin = 14 })
-        val timeButton = Button(this).apply {
-            text = "انتخاب ساعت: 09:00"
-            setOnClickListener {
-                TimePickerDialog(this@MainActivity, { _, h, m ->
-                    selectedHour = h; selectedMinute = m
-                    text = "ساعت انتخاب‌شده: %02d:%02d".format(h, m)
-                }, selectedHour, selectedMinute, true).show()
-            }
+        form.addView(nameInput, LinearLayout.LayoutParams(-1, dp(52)))
+        form.addView(label("هر چند ساعت یک‌بار مصرف شود؟", 14f).apply { setPadding(0, dp(8), 0, 0) })
+        intervalInput = EditText(this).apply {
+            hint = "مثلاً ۸"; textSize = 16f; inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true); setPadding(dp(10), dp(7), dp(10), dp(7))
         }
-        root.addView(timeButton)
-        soundButton = Button(this).apply {
-            text = selectedSoundLabel()
-            setOnClickListener {
-                val picker = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                    putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "انتخاب صدای زنگ یادآور")
-                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                    selectedSoundUri?.let { putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(it)) }
-                }
-                startActivityForResult(picker, 41)
-            }
-        }
-        root.addView(soundButton)
-        root.addView(Button(this).apply {
-            text = "＋ افزودن یادآور"; setOnClickListener { addPill() }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 10; bottomMargin = 18 })
-        root.addView(TextView(this).apply { text = "یادآورهای ثبت‌شده"; textSize = 18f; setTextColor(0xFF17324D.toInt()) })
+        form.addView(intervalInput, LinearLayout.LayoutParams(-1, dp(52)))
+        form.addView(TextView(this).apply {
+            text = "اولین یادآوری، به‌اندازه همین فاصله از زمان ثبت محاسبه می‌شود."
+            textSize = 12f; setTextColor(Color.GRAY); gravity = Gravity.RIGHT
+        })
+        form.addView(styledButton("＋ افزودن یادآور", true) { addPill() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        root.addView(form, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        soundButton = styledButton(selectedSoundLabel()) { chooseSound() }
+        root.addView(soundButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        root.addView(label("داروهای من", 19f, darkGreen, true).apply { setPadding(0, dp(5), 0, dp(8)) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         renderList()
     }
 
-    private fun selectedSoundLabel(): String {
-        return if (selectedSoundUri == null) "صدای هشدار: پیش‌فرض گوشی (برای تغییر لمس کن)"
-        else "صدای هشدار انتخاب‌شده (برای تغییر لمس کن)"
+    private fun selectedSoundLabel() =
+        if (selectedSoundUri == null) "♪ صدای هشدار: پیش‌فرض گوشی (برای انتخاب لمس کن)"
+        else "♪ صدای هشدار انتخاب شده (برای تغییر لمس کن)"
+
+    private fun chooseSound() {
+        val picker = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "انتخاب صدای زنگ یادآور")
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+            selectedSoundUri?.let { putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(it)) }
+        }
+        startActivityForResult(picker, 41)
     }
 
-    @Deprecated("Deprecated in Android API; retained for compatibility")
+    @Deprecated("Deprecated API retained for compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 41 && resultCode == RESULT_OK) {
@@ -112,57 +142,89 @@ class MainActivity : Activity() {
         val out = mutableListOf<Pill>()
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            out.add(Pill(o.optInt("id"), o.optString("name"), o.optInt("hour"), o.optInt("minute")))
+            val interval = o.optInt("intervalHours", 24).coerceIn(1, 168)
+            val legacyHour = o.optInt("hour", 9)
+            val legacyMinute = o.optInt("minute", 0)
+            val next = o.optLong("nextAt", 0L).takeIf { it > 0L } ?: run {
+                val cal = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, legacyHour); set(java.util.Calendar.MINUTE, legacyMinute)
+                    set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                    if (timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
+                }
+                cal.timeInMillis
+            }
+            out.add(Pill(o.optInt("id"), o.optString("name"), interval, next))
         }
         return out
     }
 
     private fun save(items: List<Pill>) {
         val arr = JSONArray()
-        items.forEach { p -> arr.put(JSONObject().put("id", p.id).put("name", p.name).put("hour", p.hour).put("minute", p.minute)) }
+        items.forEach { p -> arr.put(JSONObject().put("id", p.id).put("name", p.name).put("intervalHours", p.intervalHours).put("nextAt", p.nextAt)) }
         prefs.edit().putString("items", arr.toString()).apply()
     }
 
     private fun addPill() {
         val name = nameInput.text.toString().trim()
+        val interval = intervalInput.text.toString().toIntOrNull()
         if (name.isEmpty()) { nameInput.error = "نام دارو را وارد کنید"; return }
+        if (interval == null || interval !in 1..168) { intervalInput.error = "فاصله را بین ۱ تا ۱۶۸ ساعت وارد کنید"; return }
         val items = allPills()
-        val pill = Pill((items.maxOfOrNull { it.id } ?: 0) + 1, name, selectedHour, selectedMinute)
-        items.add(pill); save(items); schedule(pill); nameInput.text.clear(); renderList()
+        val id = (items.maxOfOrNull { it.id } ?: 0) + 1
+        val pill = Pill(id, name, interval, System.currentTimeMillis() + TimeUnit.HOURS.toMillis(interval.toLong()))
+        items.add(pill); save(items); schedule(pill)
+        nameInput.text.clear(); intervalInput.text.clear(); renderList()
         Toast.makeText(this, "یادآور ثبت شد", Toast.LENGTH_SHORT).show()
     }
 
     private fun renderList() {
         list.removeAllViews()
         val items = allPills()
-        if (items.isEmpty()) list.addView(TextView(this).apply { text = "هنوز یادآوری ثبت نکرده‌اید."; textSize = 15f; setPadding(8, 18, 8, 18) })
+        if (items.isEmpty()) list.addView(label("هنوز دارویی ثبت نکرده‌ای.", 14f, Color.GRAY).apply { setPadding(dp(10), dp(20), dp(10), dp(20)) })
         items.forEach { p ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(12, 8, 12, 8); setBackgroundColor(0xFFFFFFFF.toInt()) }
-            row.addView(TextView(this).apply {
-                text = p.name + "\n" + "%02d:%02d — هر روز".format(p.hour, p.minute)
-                textSize = 16f; setTextColor(0xFF263238.toInt())
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(Button(this).apply {
-                text = "حذف"
-                setOnClickListener { cancel(p.id); save(allPills().filterNot { it.id == p.id }); renderList() }
-            })
-            list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)); setBackgroundColor(Color.WHITE)
+            }
+            card.addView(label(p.name, 17f, darkGreen, true))
+            val date = SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(p.nextAt))
+            card.addView(label("هر " + p.intervalHours + " ساعت  •  نوبت بعدی: " + date, 12f, Color.DKGRAY).apply { setPadding(0, dp(4), 0, dp(6)) })
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.LEFT }
+            actions.addView(styledButton("ویرایش") { editPill(p) })
+            actions.addView(styledButton("حذف") { cancel(p.id); save(allPills().filterNot { it.id == p.id }); renderList() })
+            card.addView(actions)
+            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
         }
+    }
+
+    private fun editPill(p: Pill) {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4)) }
+        val name = EditText(this).apply { setText(p.name); hint = "نام دارو"; setSingleLine(true) }
+        val interval = EditText(this).apply { setText(p.intervalHours.toString()); hint = "فاصله به ساعت"; inputType = android.text.InputType.TYPE_CLASS_NUMBER; setSingleLine(true) }
+        panel.addView(label("نام دارو")); panel.addView(name)
+        panel.addView(label("فاصله مصرف (ساعت)").apply { setPadding(0, dp(8), 0, 0) }); panel.addView(interval)
+        val dialog = AlertDialog.Builder(this).setTitle("ویرایش دارو").setView(panel).setNegativeButton("انصراف", null).setPositiveButton("ذخیره", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val newName = name.text.toString().trim()
+                val newInterval = interval.text.toString().toIntOrNull()
+                if (newName.isEmpty()) { name.error = "نام دارو را وارد کنید"; return@setOnClickListener }
+                if (newInterval == null || newInterval !in 1..168) { interval.error = "عدد بین ۱ تا ۱۶۸"; return@setOnClickListener }
+                cancel(p.id)
+                val updated = allPills().map { if (it.id == p.id) Pill(p.id, newName, newInterval, System.currentTimeMillis() + TimeUnit.HOURS.toMillis(newInterval.toLong())) else it }
+                save(updated); updated.firstOrNull { it.id == p.id }?.let { schedule(it) }
+                renderList(); dialog.dismiss()
+            }
+        }
+        dialog.show()
     }
 
     private fun schedule(p: Pill) {
         val alarm = getSystemService(ALARM_SERVICE) as AlarmManager
         val intent = Intent(this, ReminderReceiver::class.java).putExtra("id", p.id).putExtra("name", p.name)
         val pi = PendingIntent.getBroadcast(this, p.id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val cal = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, p.hour); set(Calendar.MINUTE, p.minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarm.canScheduleExactAlarms())
-            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
-        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
-            alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
-        else alarm.setExact(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarm.canScheduleExactAlarms()) alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.nextAt, pi)
+        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.nextAt, pi)
+        else alarm.setExact(AlarmManager.RTC_WAKEUP, p.nextAt, pi)
     }
 
     private fun cancel(id: Int) {
@@ -170,16 +232,14 @@ class MainActivity : Activity() {
         (getSystemService(ALARM_SERVICE) as AlarmManager).cancel(pi)
     }
 
-    private fun createChannel() {
+    private fun createChannels() {
         if (Build.VERSION.SDK_INT >= 26) {
             val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            val alertChannel = NotificationChannel("pill_alarm_alerts_v2", "هشدارهای دارو", NotificationManager.IMPORTANCE_HIGH)
-            alertChannel.description = "اعلان زمان مصرف دارو همراه با زنگ انتخابی"
-            alertChannel.setSound(null, null)
-            manager.createNotificationChannel(alertChannel)
-            val serviceChannel = NotificationChannel("pill_alarm_playback", "صدای هشدار فعال", NotificationManager.IMPORTANCE_LOW)
-            serviceChannel.setSound(null, null)
-            manager.createNotificationChannel(serviceChannel)
+            val reminder = NotificationChannel("pill_reminder_actions_v4", "یادآوری مصرف دارو", NotificationManager.IMPORTANCE_HIGH)
+            reminder.description = "اعلان دارای گزینه ثبت مصرف دارو"; reminder.setSound(null, null); reminder.enableVibration(true)
+            manager.createNotificationChannel(reminder)
+            val service = NotificationChannel("pill_alarm_playback", "صدای هشدار فعال", NotificationManager.IMPORTANCE_LOW)
+            service.setSound(null, null); manager.createNotificationChannel(service)
         }
     }
 }
@@ -187,67 +247,55 @@ class MainActivity : Activity() {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra("id", 0)
-        val name = intent.getStringExtra("name") ?: "دارو"
-        // Separate visible notification; alarm audio is handled by the foreground service.
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val reminderChannelId = "pill_reminder_visual_v3"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                reminderChannelId,
-                "اعلان زمان مصرف دارو",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "نمایش اعلان هنگام رسیدن زمان مصرف دارو"
-                enableVibration(true)
-                setSound(null, null)
-            }
-            notificationManager.createNotificationChannel(channel)
-        }
-        val openApp = PendingIntent.getActivity(
-            context, 30000 + id,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val reminderBuilder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(context, reminderChannelId)
-        } else {
-            Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH)
-                .setDefaults(Notification.DEFAULT_VIBRATE)
-        }
-        reminderBuilder
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("زمان مصرف دارو")
-            .setContentText("زمان مصرف $name است")
-            .setContentIntent(openApp)
-            .setAutoCancel(false)
-            .setCategory(Notification.CATEGORY_REMINDER)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-        notificationManager.notify(30000 + id, reminderBuilder.build())
-
-        val serviceIntent = Intent(context, AlarmSoundService::class.java).apply {
-            action = AlarmSoundService.ACTION_START
-            putExtra("id", id)
-            putExtra("name", name)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent)
-        else context.startService(serviceIntent)
-
         val prefs = context.getSharedPreferences("pill_data", Context.MODE_PRIVATE)
         val arr = try { JSONArray(prefs.getString("items", "[]")) } catch (_: Exception) { JSONArray() }
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            if (o.optInt("id") == id) {
-                val next = Intent(context, ReminderReceiver::class.java).putExtra("id", id).putExtra("name", name)
-                val pi = PendingIntent.getBroadcast(context, id, next, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                val cal = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, o.optInt("hour")); set(Calendar.MINUTE, o.optInt("minute")); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0); add(Calendar.DAY_OF_YEAR, 1) }
-                val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
-                else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
-                else am.setExact(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
-                break
-            }
+        val index = (0 until arr.length()).firstOrNull { arr.optJSONObject(it)?.optInt("id") == id } ?: return
+        val item = arr.optJSONObject(index) ?: return
+        val name = item.optString("name", "دارو")
+        val interval = item.optInt("intervalHours", 24).coerceIn(1, 168)
+
+        if (intent.action == ACTION_TAKEN) {
+            context.stopService(Intent(context, AlarmSoundService::class.java).setAction(AlarmSoundService.ACTION_STOP))
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(30000 + id)
+            val nextAt = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(interval.toLong())
+            item.put("nextAt", nextAt)
+            prefs.edit().putString("items", arr.toString()).apply()
+            scheduleNext(context, id, name, nextAt)
+            return
         }
+
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = "pill_reminder_actions_v4"
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(channelId, "یادآوری مصرف دارو", NotificationManager.IMPORTANCE_HIGH)
+            channel.description = "اعلان دارای گزینه ثبت مصرف دارو"; channel.setSound(null, null); channel.enableVibration(true)
+            manager.createNotificationChannel(channel)
+        }
+        val takenIntent = Intent(context, ReminderReceiver::class.java).apply { action = ACTION_TAKEN; putExtra("id", id) }
+        val takenPending = PendingIntent.getBroadcast(context, 50000 + id, takenIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, channelId) else Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH)
+        builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("زمان مصرف دارو")
+            .setContentText("زمان مصرف " + name + " است • هر " + interval + " ساعت")
+            .setOngoing(true).setCategory(Notification.CATEGORY_REMINDER)
+            .addAction(android.R.drawable.checkbox_on_background, "مصرف شد", takenPending)
+        manager.notify(30000 + id, builder.build())
+
+        val serviceIntent = Intent(context, AlarmSoundService::class.java).apply {
+            action = AlarmSoundService.ACTION_START; putExtra("id", id); putExtra("name", name)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(serviceIntent) else context.startService(serviceIntent)
     }
+
+    private fun scheduleNext(context: Context, id: Int, name: String, at: Long) {
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val next = Intent(context, ReminderReceiver::class.java).putExtra("id", id).putExtra("name", name)
+        val pi = PendingIntent.getBroadcast(context, id, next, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarm.canScheduleExactAlarms()) alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        else alarm.setExact(AlarmManager.RTC_WAKEUP, at, pi)
+    }
+
+    companion object { const val ACTION_TAKEN = "ir.mostafa.pillreminder.ACTION_TAKEN" }
 }
 
 class BootReceiver : BroadcastReceiver() {
@@ -257,51 +305,46 @@ class BootReceiver : BroadcastReceiver() {
         val arr = try { JSONArray(prefs.getString("items", "[]")) } catch (_: Exception) { JSONArray() }
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            val id = o.optInt("id")
+            val id = o.optInt("id"); val name = o.optString("name")
+            val interval = o.optInt("intervalHours", 24).coerceIn(1, 168)
+            val at = o.optLong("nextAt", 0L).takeIf { it > System.currentTimeMillis() }
+                ?: (System.currentTimeMillis() + TimeUnit.HOURS.toMillis(interval.toLong()))
+            o.put("nextAt", at)
             val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val alarmIntent = Intent(context, ReminderReceiver::class.java).putExtra("id", id).putExtra("name", o.optString("name"))
+            val alarmIntent = Intent(context, ReminderReceiver::class.java).putExtra("id", id).putExtra("name", name)
             val pi = PendingIntent.getBroadcast(context, id, alarmIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val cal = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, o.optInt("hour")); set(Calendar.MINUTE, o.optInt("minute")); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0); if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1) }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarm.canScheduleExactAlarms()) alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
-            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
-            else alarm.setExact(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarm.canScheduleExactAlarms()) alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            else alarm.setExact(AlarmManager.RTC_WAKEUP, at, pi)
         }
+        prefs.edit().putString("items", arr.toString()).apply()
     }
 }
 
-
-class AlarmSoundService : android.app.Service() {
+class AlarmSoundService : Service() {
     private var ringtone: Ringtone? = null
-
     override fun onBind(intent: Intent?): android.os.IBinder? = null
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopAlarm()
-            return START_NOT_STICKY
+            ringtone?.stop(); ringtone = null
+            if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else stopForeground(true)
+            stopSelf(); return START_NOT_STICKY
         }
         val name = intent?.getStringExtra("name") ?: "دارو"
-        createServiceChannel()
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel("pill_alarm_playback", "صدای هشدار فعال", NotificationManager.IMPORTANCE_LOW)
+            channel.setSound(null, null); (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
+        }
         val stopIntent = Intent(this, AlarmSoundService::class.java).setAction(ACTION_STOP)
         val stopPending = PendingIntent.getService(this, 9001, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "pill_alarm_playback") else Notification.Builder(this)
-        builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("زمان مصرف دارو")
-            .setContentText("زمان مصرف " + name + " است")
-            .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "توقف زنگ", stopPending)
+        builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("هشدار مصرف دارو")
+            .setContentText("زمان مصرف " + name + " است").setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "توقف صدا", stopPending)
         if (Build.VERSION.SDK_INT >= 29) startForeground(9001, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else startForeground(9001, builder.build())
         playSelectedSound()
         return START_NOT_STICKY
-    }
-
-    private fun createServiceChannel() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel("pill_alarm_playback", "صدای هشدار فعال", NotificationManager.IMPORTANCE_LOW)
-            channel.setSound(null, null)
-            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
-        }
     }
 
     private fun playSelectedSound() {
@@ -309,27 +352,13 @@ class AlarmSoundService : android.app.Service() {
             ringtone?.stop()
             val saved = getSharedPreferences("pill_data", MODE_PRIVATE).getString("alarm_sound_uri", null)
             val uri = saved?.let { Uri.parse(it) } ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ringtone = RingtoneManager.getRingtone(this, uri)
-                ?: RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
+            ringtone = RingtoneManager.getRingtone(this, uri) ?: RingtoneManager.getRingtone(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
             ringtone?.audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
             if (Build.VERSION.SDK_INT >= 28) ringtone?.isLooping = true
             ringtone?.play()
         } catch (_: Exception) { }
     }
-
-    private fun stopAlarm() {
-        ringtone?.stop()
-        ringtone = null
-        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else stopForeground(true)
-        stopSelf()
-    }
-
-    override fun onDestroy() {
-        ringtone?.stop()
-        ringtone = null
-        super.onDestroy()
-    }
-
+    override fun onDestroy() { ringtone?.stop(); ringtone = null; super.onDestroy() }
     companion object {
         const val ACTION_START = "ir.mostafa.pillreminder.START_ALARM"
         const val ACTION_STOP = "ir.mostafa.pillreminder.STOP_ALARM"
