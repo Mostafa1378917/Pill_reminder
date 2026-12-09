@@ -101,12 +101,48 @@ class MainActivity : Activity() {
         form.addView(styledButton("＋ افزودن یادآور", true) { addPill() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         root.addView(form, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         soundButton = styledButton(selectedSoundLabel()) { chooseSound() }
-        root.addView(soundButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        root.addView(soundButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        root.addView(styledButton("ابزار سلامت  •  محاسبه BMI") { showBmiCalculator() },
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         root.addView(label("داروهای من", 19f, darkGreen, true).apply { setPadding(0, dp(5), 0, dp(8)) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         renderList()
+    }
+
+
+    private fun showBmiCalculator() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(4), dp(8), dp(4)) }
+        val weight = EditText(this).apply {
+            hint = "وزن به کیلوگرم (مثلاً ۷۵)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+        }
+        val height = EditText(this).apply {
+            hint = "قد به سانتی‌متر (مثلاً ۱۸۰)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+        }
+        panel.addView(label("وزن", 14f, darkGreen, true)); panel.addView(weight)
+        panel.addView(label("قد", 14f, darkGreen, true).apply { setPadding(0, dp(8), 0, 0) }); panel.addView(height)
+        val result = label("", 16f, darkGreen, true).apply { setPadding(0, dp(12), 0, 0) }
+        panel.addView(result)
+        panel.addView(label("BMI فقط یک شاخص غربالگری است و به‌تنهایی تشخیص پزشکی محسوب نمی‌شود.", 12f, Color.GRAY).apply { setPadding(0, dp(8), 0, 0) })
+        val dialog = AlertDialog.Builder(this).setTitle("محاسبه شاخص توده بدنی (BMI)")
+            .setView(panel).setNegativeButton("بستن", null).setPositiveButton("محاسبه", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val w = weight.text.toString().replace(',', '.').toDoubleOrNull()
+                val hCm = height.text.toString().replace(',', '.').toDoubleOrNull()
+                if (w == null || w <= 0.0 || w > 500.0) { weight.error = "وزن معتبر به کیلوگرم وارد کن"; return@setOnClickListener }
+                if (hCm == null || hCm < 50.0 || hCm > 250.0) { height.error = "قد معتبر به سانتی‌متر وارد کن"; return@setOnClickListener }
+                val bmi = w / ((hCm / 100.0) * (hCm / 100.0))
+                val category = when { bmi < 18.5 -> "کمبود وزن"; bmi < 25.0 -> "محدوده معمول"; bmi < 30.0 -> "اضافه‌وزن"; else -> "چاقی" }
+                result.text = "BMI شما: " + String.format(Locale.US, "%.1f", bmi) + "\nوضعیت: " + category
+            }
+        }
+        dialog.show()
     }
 
     private fun selectedSoundLabel() =
